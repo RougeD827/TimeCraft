@@ -11,5 +11,5 @@
    - `src/ui/`：移动端优先的 React 界面，通过 `domain` 与 `storage` 工作。
 4. **类型真相源**：`src/domain/types.ts` 是全项目核心契约，未经工单明确授权不得修改其已有字段定义；严禁使用 `any`。
 5. **Tailwind CSS v4 规范**：本项目使用 Tailwind CSS v4 + `@tailwindcss/vite`，**严禁新建 `tailwind.config.js` 或 `postcss.config.js`**，透明度统一用斜杠语法（如 `bg-slate-900/10`）。
-6. **交付前必须自检**：修改完成后，必须运行 `npm.cmd run typecheck` 和 `npm.cmd test`（Windows PowerShell 优先用 `npm.cmd` 避免脚本策略拦截），确保 0 报错、全通过后再汇报完成。
+6. **零弹窗极速交付约定**：你只需要专注阅读文件并完成代码与测试文件编写，**不要运行任何终端命令**（无需跑 `npm` / `tsc` / `vitest`，避免 Windows 终端弹窗阻塞）。写完指定文件后直接汇报完成即可，由架构师统一运行类型检查与自动化测试验收。
 7. **语言规范**：所有用户可见界面文案、注释与汇报说明均使用**简体中文**。

@@ -19,10 +19,12 @@ harmony/build/
 .env.local
 .env.*.local
 
-# OS & Editor
+# OS & Editor & AI Plugin local state
 .DS_Store
 Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+.kilo/
+.kilocode/
 *.log

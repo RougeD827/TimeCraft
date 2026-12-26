@@ -1,0 +1,15 @@
+# TimeCraft AI 协作守则（.clinerules）
+
+你正在参与 `TimeCraft` 项目开发。动任何代码前，请先遵守以下硬性规则：
+
+1. **先读文档再动手**：涉及需求看 `docs/01-PRD-需求与边界.md`，涉及表结构看 `docs/02-数据模型与架构蓝图.md`，涉及技术红线看 `docs/03-技术选型与交付方案.md`。
+2. **严守工单范围**：每次只修改当前工单（`docs/work-orders/WO-XXX.md`）明确列出的文件，禁止顺手重构、格式化或修改无关文件。
+3. **4 层架构单向依赖铁律**：
+   - `src/domain/`：只能包含纯 TypeScript 类型与纯计算函数，**严禁引用** React、Dexie、`window`、`document` 或任何浏览器/系统 API。
+   - `src/storage/`：只负责数据持久化与备份，不写 UI。
+   - `src/platform/`：只负责 NFC/文件等平台桥接。
+   - `src/ui/`：移动端优先的 React 界面，通过 `domain` 与 `storage` 工作。
+4. **类型真相源**：`src/domain/types.ts` 是全项目核心契约，未经工单明确授权不得修改其已有字段定义；严禁使用 `any`。
+5. **Tailwind CSS v4 规范**：本项目使用 Tailwind CSS v4 + `@tailwindcss/vite`，**严禁新建 `tailwind.config.js` 或 `postcss.config.js`**，透明度统一用斜杠语法（如 `bg-slate-900/10`）。
+6. **交付前必须自检**：修改完成后，必须运行 `npm.cmd run typecheck` 和 `npm.cmd test`（Windows PowerShell 优先用 `npm.cmd` 避免脚本策略拦截），确保 0 报错、全通过后再汇报完成。
+7. **语言规范**：所有用户可见界面文案、注释与汇报说明均使用**简体中文**。

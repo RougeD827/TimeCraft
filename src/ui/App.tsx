@@ -6,10 +6,11 @@ import {
   Clock,
   Nfc,
   Settings,
+  X,
 } from 'lucide-react';
-import type { ActivityCategory, ChildProfile } from '../domain/types';
-import { initNfcBridge, simulateNfcTap } from '../platform/nfcBridge';
-import { requestPersistentStorage, storageRepo } from '../storage/localDbAdapter';
+import { useTimeCraftData } from './hooks/useTimeCraftData';
+import { PlanPage } from './pages/PlanPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 type TabKey = 'today' | 'plan' | 'summary' | 'points' | 'settings';
 
@@ -23,40 +24,19 @@ const NAV_ITEMS: Array<{ key: TabKey; label: string; icon: typeof Clock }> = [
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('today');
-  const [profile, setProfile] = useState<ChildProfile | null>(null);
-  const [categories, setCategories] = useState<ActivityCategory[]>([]);
-  const [fixedCount, setFixedCount] = useState(0);
-  const [lastNfcSignal, setLastNfcSignal] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const data = useTimeCraftData();
 
   useEffect(() => {
-    let mounted = true;
-    async function bootstrap() {
-      await requestPersistentStorage();
-      await storageRepo.seedIfEmpty();
-      const profiles = await storageRepo.listProfiles();
-      const firstProfile = profiles[0] ?? null;
-      const cats = await storageRepo.listCategories();
-      const schedules = firstProfile
-        ? await storageRepo.listFixedSchedules(firstProfile.id)
-        : [];
-      if (!mounted) return;
-      setProfile(firstProfile);
-      setCategories(cats);
-      setFixedCount(schedules.length);
-      setReady(true);
-    }
-    void bootstrap();
+    if (!data.lastToast) return;
+    const timer = window.setTimeout(() => {
+      data.clearToast();
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [data.lastToast, data.clearToast]);
 
-    const cleanupNfc = initNfcBridge((code) => {
-      setLastNfcSignal(`收到 NFC 信号：${code}（M3 里程碑将接入自动计时状态机）`);
-    });
-
-    return () => {
-      mounted = false;
-      cleanupNfc();
-    };
-  }, []);
+  const activeCategory = data.activeLog
+    ? data.allCategories.find((c) => c.id === data.activeLog?.categoryId)
+    : undefined;
 
   return (
     <div className="mx-auto flex h-full max-w-md flex-col bg-slate-50 text-slate-900 shadow-sm">
@@ -67,73 +47,101 @@ export function App() {
             TimeCraft 时光匠
           </h1>
           <p className="text-xs text-slate-500">
-            {profile ? `${profile.name} · ${profile.gradeLabel}` : '正在加载本地数据…'}
+            {data.profile
+              ? `${data.profile.name} · ${data.profile.gradeLabel}`
+              : '正在加载本地数据…'}
           </p>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-          <Nfc className="h-3.5 w-3.5" />
-          M0 骨架就绪
-        </span>
+        {data.activeLog && activeCategory ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700">
+            <span
+              className="h-2 w-2 animate-pulse rounded-full"
+              style={{ backgroundColor: activeCategory.color }}
+            />
+            计时中：{activeCategory.name}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+            <Nfc className="h-3.5 w-3.5" />
+            NFC 待命
+          </span>
+        )}
       </header>
+
+      {/* 顶部轻提示 Toast */}
+      {data.lastToast && (
+        <div className="mx-4 mt-3 flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-800">
+          <span>{data.lastToast}</span>
+          <button
+            type="button"
+            onClick={data.clearToast}
+            aria-label="关闭提示"
+            className="ml-2 text-indigo-500 hover:text-indigo-700"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* 主内容区 */}
       <main className="flex-1 overflow-y-auto px-4 py-4">
-        {lastNfcSignal && (
-          <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-800">
-            {lastNfcSignal}
+        {!data.ready || !data.profile ? (
+          <div className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">
+            正在初始化本地数据库…
+          </div>
+        ) : activeTab === 'settings' ? (
+          <SettingsPage
+            profile={data.profile}
+            allCategories={data.allCategories}
+            fixedSchedules={data.fixedSchedules}
+            onSaveProfile={data.saveProfile}
+            onSaveCategory={data.saveCategory}
+            onSaveFixedSchedule={data.saveFixedSchedule}
+            onDeleteFixedSchedule={data.deleteFixedSchedule}
+            onExportBackup={data.exportBackup}
+            onImportBackupFile={data.importBackupFile}
+            onShowToast={data.showToast}
+          />
+        ) : activeTab === 'plan' ? (
+          <PlanPage
+            profile={data.profile}
+            categories={data.categories}
+            fixedSchedules={data.fixedSchedules}
+            planBlocks={data.planBlocks}
+            onSavePlanBlock={data.savePlanBlock}
+            onDeletePlanBlock={data.deletePlanBlock}
+            onShowToast={data.showToast}
+          />
+        ) : (
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+              <h2 className="text-sm font-semibold text-slate-800">
+                {NAV_ITEMS.find((i) => i.key === activeTab)?.label}页面（即将进入 M3/M4 实现）
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                M1 核心大脑已全部接通，下方可直接测试真实 NFC 状态机（开始 / 结束 / 无缝切换，数据实时写入本地 IndexedDB）。
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {data.categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() =>
+                      cat.nfcCode && void data.triggerNfcTap(cat.nfcCode, 'manual')
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 active:scale-95"
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: cat.color }}
+                    />
+                    {cat.name}
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
         )}
-
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-          <h2 className="text-sm font-semibold text-slate-800">
-            当前页面：{NAV_ITEMS.find((i) => i.key === activeTab)?.label}
-          </h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-            4 层可插拔骨架已启动，本地 IndexedDB 数据库连接正常。后续将按里程碑（M1 → M4）逐块填充完整业务功能。
-          </p>
-
-          <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="text-lg font-bold text-slate-900">
-                {ready ? categories.length : '-'}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">默认活动分类</div>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="text-lg font-bold text-slate-900">
-                {ready ? fixedCount : '-'}
-              </div>
-              <div className="mt-0.5 text-[11px] text-slate-500">硬性作息模板</div>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3">
-              <div className="text-lg font-bold text-emerald-600">本地</div>
-              <div className="mt-0.5 text-[11px] text-slate-500">IndexedDB 离线</div>
-            </div>
-          </div>
-        </section>
-
-        {/* NFC 通道预测试卡片 */}
-        <section className="mt-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            NFC 双通道桥接测试（模拟刷贴纸）
-          </h3>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => cat.nfcCode && simulateNfcTap(cat.nfcCode)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 active:scale-95"
-              >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: cat.color }}
-                />
-                {cat.name}
-              </button>
-            ))}
-          </div>
-        </section>
       </main>
 
       {/* 底部 5 标签导航 */}

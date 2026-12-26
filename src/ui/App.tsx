@@ -10,7 +10,10 @@ import {
 } from 'lucide-react';
 import { useTimeCraftData } from './hooks/useTimeCraftData';
 import { PlanPage } from './pages/PlanPage';
+import { PointsPage } from './pages/PointsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { SummaryPage } from './pages/SummaryPage';
+import { TodayPage } from './pages/TodayPage';
 
 type TabKey = 'today' | 'plan' | 'summary' | 'points' | 'settings';
 
@@ -112,35 +115,37 @@ export function App() {
             onDeletePlanBlock={data.deletePlanBlock}
             onShowToast={data.showToast}
           />
+        ) : activeTab === 'today' ? (
+          <TodayPage
+            profile={data.profile}
+            categories={data.categories}
+            allCategories={data.allCategories}
+            fixedSchedules={data.fixedSchedules}
+            planBlocks={data.planBlocks}
+            behaviorLogs={data.behaviorLogs}
+            activeLog={data.activeLog}
+            onTriggerNfcTap={data.triggerNfcTap}
+            onSaveBehaviorLog={data.saveBehaviorLog}
+            onDeleteBehaviorLog={data.deleteBehaviorLog}
+            onShowToast={data.showToast}
+          />
+        ) : activeTab === 'summary' ? (
+          <SummaryPage
+            profile={data.profile}
+            allCategories={data.allCategories}
+            planBlocks={data.planBlocks}
+            behaviorLogs={data.behaviorLogs}
+            pointLedger={data.pointLedger}
+            onAddPointEntry={data.addPointEntry}
+            onShowToast={data.showToast}
+          />
         ) : (
-          <div className="space-y-4">
-            <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-              <h2 className="text-sm font-semibold text-slate-800">
-                {NAV_ITEMS.find((i) => i.key === activeTab)?.label}页面（即将进入 M3/M4 实现）
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                M1 核心大脑已全部接通，下方可直接测试真实 NFC 状态机（开始 / 结束 / 无缝切换，数据实时写入本地 IndexedDB）。
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {data.categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() =>
-                      cat.nfcCode && void data.triggerNfcTap(cat.nfcCode, 'manual')
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 active:scale-95"
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                    {cat.name}
-                  </button>
-                ))}
-              </div>
-            </section>
-          </div>
+          <PointsPage
+            profile={data.profile}
+            pointLedger={data.pointLedger}
+            onAddPointEntry={data.addPointEntry}
+            onShowToast={data.showToast}
+          />
         )}
       </main>
 

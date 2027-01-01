@@ -12,7 +12,7 @@ import type {
   PointLedgerEntry,
 } from '../../domain/types';
 import { downloadBackupJson, parseBackupFile } from '../../platform/backupBridge';
-import { initNfcBridge } from '../../platform/nfcBridge';
+import { consumeInitialNfcUrlParam, initNfcBridge } from '../../platform/nfcBridge';
 import { requestPersistentStorage, storageRepo } from '../../storage/localDbAdapter';
 import { addDays, getTodayDateStr } from '../utils/dateHelpers';
 
@@ -148,16 +148,27 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
   );
 
   useEffect(() => {
+    // 后台静默请求持久化存储，绝不阻塞首屏渲染
+    void requestPersistentStorage();
+
+    // 合并首屏初始化与首次 ?nfc= 参数消费为单次原子流程，消除二次读库闪烁
     void (async () => {
-      await requestPersistentStorage();
-      await refreshAll();
+      const initialNfc = consumeInitialNfcUrlParam();
+      if (initialNfc) {
+        await triggerNfcTap(initialNfc, 'nfc');
+      } else {
+        await refreshAll();
+      }
     })();
-  }, [refreshAll]);
+  }, [refreshAll, triggerNfcTap]);
 
   useEffect(() => {
-    return initNfcBridge((code) => {
-      void triggerNfcTap(code, 'nfc');
-    });
+    return initNfcBridge(
+      (code) => {
+        void triggerNfcTap(code, 'nfc');
+      },
+      { consumeUrlParam: false },
+    );
   }, [triggerNfcTap]);
 
   const saveProfile = useCallback(

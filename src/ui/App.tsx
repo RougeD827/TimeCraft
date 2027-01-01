@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -9,11 +9,21 @@ import {
   X,
 } from 'lucide-react';
 import { useTimeCraftData } from './hooks/useTimeCraftData';
-import { PlanPage } from './pages/PlanPage';
-import { PointsPage } from './pages/PointsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { SummaryPage } from './pages/SummaryPage';
 import { TodayPage } from './pages/TodayPage';
+
+// 按需懒加载非首屏页面，让刷 NFC 打开「今日」页时解析体积大幅瘦身
+const PlanPage = lazy(() =>
+  import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })),
+);
+const SummaryPage = lazy(() =>
+  import('./pages/SummaryPage').then((m) => ({ default: m.SummaryPage })),
+);
+const PointsPage = lazy(() =>
+  import('./pages/PointsPage').then((m) => ({ default: m.PointsPage })),
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
 
 type TabKey = 'today' | 'plan' | 'summary' | 'points' | 'settings';
 
@@ -92,60 +102,70 @@ export function App() {
           <div className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500">
             正在初始化本地数据库…
           </div>
-        ) : activeTab === 'settings' ? (
-          <SettingsPage
-            profile={data.profile}
-            allCategories={data.allCategories}
-            fixedSchedules={data.fixedSchedules}
-            onSaveProfile={data.saveProfile}
-            onSaveCategory={data.saveCategory}
-            onSaveFixedSchedule={data.saveFixedSchedule}
-            onDeleteFixedSchedule={data.deleteFixedSchedule}
-            onExportBackup={data.exportBackup}
-            onImportBackupFile={data.importBackupFile}
-            onShowToast={data.showToast}
-          />
-        ) : activeTab === 'plan' ? (
-          <PlanPage
-            profile={data.profile}
-            categories={data.categories}
-            fixedSchedules={data.fixedSchedules}
-            planBlocks={data.planBlocks}
-            onSavePlanBlock={data.savePlanBlock}
-            onDeletePlanBlock={data.deletePlanBlock}
-            onShowToast={data.showToast}
-          />
-        ) : activeTab === 'today' ? (
-          <TodayPage
-            profile={data.profile}
-            categories={data.categories}
-            allCategories={data.allCategories}
-            fixedSchedules={data.fixedSchedules}
-            planBlocks={data.planBlocks}
-            behaviorLogs={data.behaviorLogs}
-            activeLog={data.activeLog}
-            onTriggerNfcTap={data.triggerNfcTap}
-            onSaveBehaviorLog={data.saveBehaviorLog}
-            onDeleteBehaviorLog={data.deleteBehaviorLog}
-            onShowToast={data.showToast}
-          />
-        ) : activeTab === 'summary' ? (
-          <SummaryPage
-            profile={data.profile}
-            allCategories={data.allCategories}
-            planBlocks={data.planBlocks}
-            behaviorLogs={data.behaviorLogs}
-            pointLedger={data.pointLedger}
-            onAddPointEntry={data.addPointEntry}
-            onShowToast={data.showToast}
-          />
         ) : (
-          <PointsPage
-            profile={data.profile}
-            pointLedger={data.pointLedger}
-            onAddPointEntry={data.addPointEntry}
-            onShowToast={data.showToast}
-          />
+          <Suspense
+            fallback={
+              <div className="rounded-2xl bg-white p-6 text-center text-xs text-slate-400">
+                正在切换页面…
+              </div>
+            }
+          >
+            {activeTab === 'settings' ? (
+              <SettingsPage
+                profile={data.profile}
+                allCategories={data.allCategories}
+                fixedSchedules={data.fixedSchedules}
+                onSaveProfile={data.saveProfile}
+                onSaveCategory={data.saveCategory}
+                onSaveFixedSchedule={data.saveFixedSchedule}
+                onDeleteFixedSchedule={data.deleteFixedSchedule}
+                onExportBackup={data.exportBackup}
+                onImportBackupFile={data.importBackupFile}
+                onShowToast={data.showToast}
+              />
+            ) : activeTab === 'plan' ? (
+              <PlanPage
+                profile={data.profile}
+                categories={data.categories}
+                fixedSchedules={data.fixedSchedules}
+                planBlocks={data.planBlocks}
+                onSavePlanBlock={data.savePlanBlock}
+                onDeletePlanBlock={data.deletePlanBlock}
+                onShowToast={data.showToast}
+              />
+            ) : activeTab === 'today' ? (
+              <TodayPage
+                profile={data.profile}
+                categories={data.categories}
+                allCategories={data.allCategories}
+                fixedSchedules={data.fixedSchedules}
+                planBlocks={data.planBlocks}
+                behaviorLogs={data.behaviorLogs}
+                activeLog={data.activeLog}
+                onTriggerNfcTap={data.triggerNfcTap}
+                onSaveBehaviorLog={data.saveBehaviorLog}
+                onDeleteBehaviorLog={data.deleteBehaviorLog}
+                onShowToast={data.showToast}
+              />
+            ) : activeTab === 'summary' ? (
+              <SummaryPage
+                profile={data.profile}
+                allCategories={data.allCategories}
+                planBlocks={data.planBlocks}
+                behaviorLogs={data.behaviorLogs}
+                pointLedger={data.pointLedger}
+                onAddPointEntry={data.addPointEntry}
+                onShowToast={data.showToast}
+              />
+            ) : (
+              <PointsPage
+                profile={data.profile}
+                pointLedger={data.pointLedger}
+                onAddPointEntry={data.addPointEntry}
+                onShowToast={data.showToast}
+              />
+            )}
+          </Suspense>
         )}
       </main>
 

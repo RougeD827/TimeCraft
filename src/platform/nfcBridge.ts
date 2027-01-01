@@ -25,9 +25,25 @@ function dispatchTap(rawCode: string): void {
 }
 
 /**
- * 启动 NFC 桥接监听：挂载路线 B 原生钩子，并检查当前网址是否携带 ?nfc= 参数
+ * 读取并立即清理当前网址上的 ?nfc=xxx 查询参数（供首屏原子启动极速消费）
  */
-export function initNfcBridge(handler: NfcTapHandler): () => void {
+export function consumeInitialNfcUrlParam(): string | null {
+  const url = new URL(window.location.href);
+  const nfcParam = url.searchParams.get('nfc');
+  if (!nfcParam) return null;
+  url.searchParams.delete('nfc');
+  window.history.replaceState({}, '', url.toString());
+  const normalized = nfcParam.trim().toLowerCase();
+  return normalized || null;
+}
+
+/**
+ * 启动 NFC 实时桥接监听：挂载路线 B 原生钩子，并监听运行期间的触发事件
+ */
+export function initNfcBridge(
+  handler: NfcTapHandler,
+  options?: { consumeUrlParam?: boolean },
+): () => void {
   listeners.add(handler);
 
   // 路线 B 预留钩子 2：供鸿蒙 ArkWeb / Capacitor 原生壳直接调用
@@ -35,14 +51,11 @@ export function initNfcBridge(handler: NfcTapHandler): () => void {
     dispatchTap(nfcCode);
   };
 
-  // 路线 A：检查浏览器打开时的 ?nfc=xxx 查询参数
-  const url = new URL(window.location.href);
-  const nfcParam = url.searchParams.get('nfc');
-  if (nfcParam) {
-    // 清理 URL 参数，防止页面刷新时重复触发同一笔打卡
-    url.searchParams.delete('nfc');
-    window.history.replaceState({}, '', url.toString());
-    dispatchTap(nfcParam);
+  if (options?.consumeUrlParam !== false) {
+    const initial = consumeInitialNfcUrlParam();
+    if (initial) {
+      dispatchTap(initial);
+    }
   }
 
   return () => {

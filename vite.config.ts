@@ -12,6 +12,13 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
+      workbox: {
+        // 关键提速：忽略 ?nfc= 参数，让所有带 ?nfc=xxx 的刷卡链接 100% 瞬间命中本地缓存的 index.html
+        ignoreURLParametersMatching: [/^nfc$/, /^utm_/, /^fbclid$/],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+      },
       manifest: {
         name: 'TimeCraft 时光匠',
         short_name: 'TimeCraft',

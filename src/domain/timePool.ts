@@ -1,4 +1,10 @@
-import type { FixedSchedule, TimeInterval, TimePoolResult, Weekday } from './types';
+import type {
+  FixedSchedule,
+  TimeInterval,
+  TimePoolResult,
+  Weekday,
+  WeeklyTimePoolResult,
+} from './types';
 
 /** 一天的总分钟数 */
 const DAY_TOTAL_MINUTES = 1440;
@@ -85,6 +91,31 @@ export function calculateDailyTimePool(
     weekday,
     fixedSlots,
     controllableSlots,
+    totalFixedMinutes,
+    totalControllableMinutes,
+  };
+}
+
+/**
+ * 计算整周（周一~周日）可控时间池汇总
+ */
+export function calculateWeeklyTimePool(
+  schedules: FixedSchedule[],
+): WeeklyTimePoolResult {
+  const weekdays: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
+  const byWeekday = {} as Record<Weekday, TimePoolResult>;
+  let totalFixedMinutes = 0;
+  let totalControllableMinutes = 0;
+
+  for (const weekday of weekdays) {
+    const daily = calculateDailyTimePool(schedules, weekday);
+    byWeekday[weekday] = daily;
+    totalFixedMinutes += daily.totalFixedMinutes;
+    totalControllableMinutes += daily.totalControllableMinutes;
+  }
+
+  return {
+    byWeekday,
     totalFixedMinutes,
     totalControllableMinutes,
   };

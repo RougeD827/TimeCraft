@@ -16,6 +16,7 @@ import type {
   FixedSchedule,
   NfcTapOutcome,
   PlanBlock,
+  WeeklyQuota,
 } from '../../domain/types';
 import { calcDurationMinutes, isActiveLogOverdue } from '../../domain/nfcStateMachine';
 import { calculatePeriodSummary } from '../../domain/analytics';
@@ -26,6 +27,7 @@ import {
   formatDurationLabel,
   generateId,
   getTodayDateStr,
+  getWeekDates,
   getWeekdayFromDateStr,
   parseLocalDate,
   parseTimeInputToMinute,
@@ -37,6 +39,7 @@ export interface TodayPageProps {
   allCategories: ActivityCategory[];
   fixedSchedules: FixedSchedule[];
   planBlocks: PlanBlock[];
+  weeklyQuotas: WeeklyQuota[];
   behaviorLogs: BehaviorLog[];
   activeLog: BehaviorLog | undefined;
   onTriggerNfcTap: (
@@ -108,6 +111,7 @@ export function TodayPage(props: TodayPageProps) {
     allCategories,
     fixedSchedules,
     planBlocks,
+    weeklyQuotas,
     behaviorLogs,
     activeLog,
     onTriggerNfcTap,
@@ -163,6 +167,51 @@ export function TodayPage(props: TodayPageProps) {
     () => calculatePeriodSummary(allCategories, todayPlanBlocks, todayFinishedLogs),
     [allCategories, todayPlanBlocks, todayFinishedLogs],
   );
+
+  // ===== 本周配额实时进度（仅当本周设定了周配额时展示） =====
+  const thisWeekDates = useMemo(() => getWeekDates(today), [today]);
+  const thisWeekMonday = thisWeekDates[0] ?? today;
+  const thisWeekDateSet = useMemo(() => new Set(thisWeekDates), [thisWeekDates]);
+
+  const thisWeekQuotaItems = useMemo(() => {
+    const currentQuotas = weeklyQuotas.filter(
+      (q) => q.weekStartDate === thisWeekMonday && q.targetMinutes > 0,
+    );
+    if (currentQuotas.length === 0) return [];
+
+    const usedMap = new Map<string, number>();
+    for (const log of behaviorLogs) {
+      if (log.endTime === null || log.durationMinutes <= 0) continue;
+      if (!thisWeekDateSet.has(log.date)) continue;
+      usedMap.set(log.categoryId, (usedMap.get(log.categoryId) ?? 0) + log.durationMinutes);
+    }
+
+    return currentQuotas
+      .map((quota) => {
+        const cat = categoryMap.get(quota.categoryId);
+        const finishedMinutes = usedMap.get(quota.categoryId) ?? 0;
+        const activeExtra =
+          activeLog && activeLog.categoryId === quota.categoryId
+            ? Math.floor(
+                Math.max(0, nowTick.getTime() - new Date(activeLog.startTime).getTime()) /
+                  60000,
+              )
+            : 0;
+        return {
+          quota,
+          category: cat,
+          usedMinutes: finishedMinutes + activeExtra,
+          activeExtra,
+        };
+      })
+      .sort((a, b) => {
+        // 娱乐类红线配额优先排在最上面，方便家长随时盯住剩余额度
+        const aEnt = a.category?.group === 'entertainment' ? 0 : 1;
+        const bEnt = b.category?.group === 'entertainment' ? 0 : 1;
+        if (aEnt !== bEnt) return aEnt - bEnt;
+        return (a.category?.sortOrder ?? 99) - (b.category?.sortOrder ?? 99);
+      });
+  }, [weeklyQuotas, thisWeekMonday, behaviorLogs, thisWeekDateSet, categoryMap, activeLog, nowTick]);
 
   // ===== 表单 =====
   const [form, setForm] = useState<LogFormState | null>(null);
@@ -492,6 +541,80 @@ export function TodayPage(props: TodayPageProps) {
           )}
         </div>
       </section>
+
+      {/* ===== 模块 2.5：本周总量配额进度（仅在设定了周配额时展示） ===== */}
+      {thisWeekQuotaItems.length > 0 && (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-800">本周配额进度</h2>
+            <span className="text-[11px] text-slate-400">
+              {thisWeekMonday} 起
+            </span>
+          </div>
+          <ul className="flex flex-col gap-2.5">
+            {thisWeekQuotaItems.map(({ quota, category, usedMinutes, activeExtra }) => {
+              const isEntertainment = category?.group === 'entertainment';
+              const target = quota.targetMinutes;
+              const ratio = Math.min(100, Math.round((usedMinutes / target) * 100));
+              const overtime = usedMinutes > target;
+              const diff = Math.abs(target - usedMinutes);
+              return (
+                <li key={quota.id} className="rounded-xl bg-slate-50 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: category?.color ?? '#94a3b8' }}
+                      />
+                      <span className="truncate text-xs font-medium text-slate-800">
+                        {category?.name ?? '未知分类'}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-white px-1.5 py-0.5 text-[10px] text-slate-500">
+                        {isEntertainment ? '周上限' : '周目标'}
+                      </span>
+                    </div>
+                    <span
+                      className={`shrink-0 text-[11px] font-medium ${
+                        isEntertainment
+                          ? overtime
+                            ? 'text-red-600'
+                            : 'text-amber-700'
+                          : usedMinutes >= target
+                            ? 'text-emerald-600'
+                            : 'text-slate-600'
+                      }`}
+                    >
+                      {isEntertainment
+                        ? overtime
+                          ? `超出 ${formatDurationLabel(diff)}`
+                          : `剩 ${formatDurationLabel(diff)}`
+                        : usedMinutes >= target
+                          ? '已达标'
+                          : `差 ${formatDurationLabel(diff)}`}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className="h-1.5 rounded-full transition-all"
+                      style={{
+                        width: `${ratio}%`,
+                        backgroundColor:
+                          isEntertainment && overtime
+                            ? '#ef4444'
+                            : (category?.color ?? '#3b82f6'),
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    已用 {formatDurationLabel(usedMinutes)} / {formatDurationLabel(target)}
+                    {activeExtra > 0 && `（含当前计时 +${activeExtra}分）`}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* ===== 模块 3：今日规划 vs 实际双轨对照 ===== */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-4">

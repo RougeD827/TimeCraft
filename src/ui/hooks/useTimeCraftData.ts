@@ -10,6 +10,7 @@ import type {
   NfcTapOutcome,
   PlanBlock,
   PointLedgerEntry,
+  WeeklyQuota,
 } from '../../domain/types';
 import { downloadBackupJson, parseBackupFile } from '../../platform/backupBridge';
 import { consumeInitialNfcUrlParam, initNfcBridge } from '../../platform/nfcBridge';
@@ -23,6 +24,7 @@ export interface TimeCraftState {
   allCategories: ActivityCategory[];
   fixedSchedules: FixedSchedule[];
   planBlocks: PlanBlock[];
+  weeklyQuotas: WeeklyQuota[];
   behaviorLogs: BehaviorLog[];
   activeLog: BehaviorLog | undefined;
   pointLedger: PointLedgerEntry[];
@@ -38,7 +40,11 @@ export interface TimeCraftActions {
   saveFixedSchedule: (schedule: FixedSchedule) => Promise<void>;
   deleteFixedSchedule: (id: string) => Promise<void>;
   savePlanBlock: (block: PlanBlock) => Promise<void>;
+  savePlanBlocks: (blocks: PlanBlock[]) => Promise<void>;
   deletePlanBlock: (id: string) => Promise<void>;
+  saveWeeklyQuota: (quota: WeeklyQuota) => Promise<void>;
+  saveWeeklyQuotas: (quotas: WeeklyQuota[]) => Promise<void>;
+  deleteWeeklyQuota: (id: string) => Promise<void>;
   triggerNfcTap: (
     nfcCode: string,
     source?: BehaviorSource,
@@ -61,6 +67,7 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
   const [allCategories, setAllCategories] = useState<ActivityCategory[]>([]);
   const [fixedSchedules, setFixedSchedules] = useState<FixedSchedule[]>([]);
   const [planBlocks, setPlanBlocks] = useState<PlanBlock[]>([]);
+  const [weeklyQuotas, setWeeklyQuotas] = useState<WeeklyQuota[]>([]);
   const [behaviorLogs, setBehaviorLogs] = useState<BehaviorLog[]>([]);
   const [activeLog, setActiveLog] = useState<BehaviorLog | undefined>(undefined);
   const [pointLedger, setPointLedger] = useState<PointLedgerEntry[]>([]);
@@ -92,9 +99,10 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
     const rangeStart = addDays(today, -90);
     const rangeEnd = addDays(today, 30);
 
-    const [schedules, plans, logs, active, ledger] = await Promise.all([
+    const [schedules, plans, quotas, logs, active, ledger] = await Promise.all([
       storageRepo.listFixedSchedules(first.id),
       storageRepo.listPlanBlocksByDateRange(first.id, rangeStart, rangeEnd),
+      storageRepo.listWeeklyQuotas(first.id),
       storageRepo.listBehaviorLogsByDateRange(first.id, rangeStart, rangeEnd),
       storageRepo.getActiveBehaviorLog(first.id),
       storageRepo.listPointLedger(first.id),
@@ -104,6 +112,7 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
     setAllCategories(cats);
     setFixedSchedules(schedules);
     setPlanBlocks(plans);
+    setWeeklyQuotas(quotas);
     setBehaviorLogs(logs);
     setActiveLog(active);
     setPointLedger(ledger);
@@ -217,18 +226,63 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
         updatedAt: new Date().toISOString(),
       });
       await refreshAll();
-      showToast('规划块已保存');
     },
-    [refreshAll, showToast],
+    [refreshAll],
+  );
+
+  const savePlanBlocks = useCallback(
+    async (blocks: PlanBlock[]) => {
+      const nowIso = new Date().toISOString();
+      await storageRepo.savePlanBlocks(
+        blocks.map((block) => ({
+          ...block,
+          updatedAt: nowIso,
+        })),
+      );
+      await refreshAll();
+    },
+    [refreshAll],
   );
 
   const deletePlanBlock = useCallback(
     async (id: string) => {
       await storageRepo.deletePlanBlock(id);
       await refreshAll();
-      showToast('规划块已删除');
     },
-    [refreshAll, showToast],
+    [refreshAll],
+  );
+
+  const saveWeeklyQuota = useCallback(
+    async (quota: WeeklyQuota) => {
+      await storageRepo.saveWeeklyQuota({
+        ...quota,
+        updatedAt: new Date().toISOString(),
+      });
+      await refreshAll();
+    },
+    [refreshAll],
+  );
+
+  const saveWeeklyQuotas = useCallback(
+    async (quotas: WeeklyQuota[]) => {
+      const nowIso = new Date().toISOString();
+      await storageRepo.saveWeeklyQuotas(
+        quotas.map((quota) => ({
+          ...quota,
+          updatedAt: nowIso,
+        })),
+      );
+      await refreshAll();
+    },
+    [refreshAll],
+  );
+
+  const deleteWeeklyQuota = useCallback(
+    async (id: string) => {
+      await storageRepo.deleteWeeklyQuota(id);
+      await refreshAll();
+    },
+    [refreshAll],
   );
 
   const saveBehaviorLog = useCallback(
@@ -283,6 +337,7 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
     allCategories,
     fixedSchedules,
     planBlocks,
+    weeklyQuotas,
     behaviorLogs,
     activeLog,
     pointLedger,
@@ -295,7 +350,11 @@ export function useTimeCraftData(): TimeCraftState & TimeCraftActions {
     saveFixedSchedule,
     deleteFixedSchedule,
     savePlanBlock,
+    savePlanBlocks,
     deletePlanBlock,
+    saveWeeklyQuota,
+    saveWeeklyQuotas,
+    deleteWeeklyQuota,
     triggerNfcTap,
     saveBehaviorLog,
     deleteBehaviorLog,

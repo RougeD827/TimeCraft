@@ -110,6 +110,18 @@ export interface PointLedgerEntry {
   createdAt: string;
 }
 
+/** 表 7：周总量配额表（按周设定分类目标或上限，不绑定每日具体时段） */
+export interface WeeklyQuota {
+  id: string;
+  childId: string;
+  /** 所属自然周周一日期：YYYY-MM-DD（如 "2027-01-04"） */
+  weekStartDate: string;
+  categoryId: string;
+  /** 本周目标或上限总分钟数（正整数） */
+  targetMinutes: number;
+  updatedAt: string;
+}
+
 /** 分钟区间（0 ~ 1440） */
 export interface TimeInterval {
   startMinute: number;
@@ -121,6 +133,13 @@ export interface TimePoolResult {
   weekday: Weekday;
   fixedSlots: TimeInterval[];
   controllableSlots: TimeInterval[];
+  totalFixedMinutes: number;
+  totalControllableMinutes: number;
+}
+
+/** 整周可控时间池汇总结果 */
+export interface WeeklyTimePoolResult {
+  byWeekday: Record<Weekday, TimePoolResult>;
   totalFixedMinutes: number;
   totalControllableMinutes: number;
 }
@@ -142,9 +161,9 @@ export interface NfcTapOutcome {
   message: string;
 }
 
-/** 一键 JSON 备份快照结构 */
+/** 一键 JSON 备份快照结构（兼容 v1 旧备份与 v2 含周配额备份） */
 export interface BackupSnapshot {
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   profiles: ChildProfile[];
   categories: ActivityCategory[];
@@ -152,4 +171,5 @@ export interface BackupSnapshot {
   planBlocks: PlanBlock[];
   behaviorLogs: BehaviorLog[];
   pointLedger: PointLedgerEntry[];
+  weeklyQuotas?: WeeklyQuota[];
 }

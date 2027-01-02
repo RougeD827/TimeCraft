@@ -12,6 +12,7 @@ import type {
   FixedSchedule,
   PlanBlock,
   PointLedgerEntry,
+  WeeklyQuota,
 } from '../domain/types';
 import type { TimeCraftRepository } from './repository';
 
@@ -22,6 +23,7 @@ class TimeCraftDexieDb extends Dexie {
   planBlocks!: EntityTable<PlanBlock, 'id'>;
   behaviorLogs!: EntityTable<BehaviorLog, 'id'>;
   pointLedger!: EntityTable<PointLedgerEntry, 'id'>;
+  weeklyQuotas!: EntityTable<WeeklyQuota, 'id'>;
 
   constructor() {
     super('TimeCraftLocalDB');
@@ -32,6 +34,15 @@ class TimeCraftDexieDb extends Dexie {
       planBlocks: 'id, childId, date, [childId+date]',
       behaviorLogs: 'id, childId, date, [childId+date], endTime',
       pointLedger: 'id, childId, date, createdAt',
+    });
+    this.version(2).stores({
+      profiles: 'id, familyId',
+      categories: 'id, familyId, nfcCode, sortOrder',
+      fixedSchedules: 'id, childId',
+      planBlocks: 'id, childId, date, [childId+date]',
+      behaviorLogs: 'id, childId, date, [childId+date], endTime',
+      pointLedger: 'id, childId, date, createdAt',
+      weeklyQuotas: 'id, childId, weekStartDate, [childId+weekStartDate]',
     });
   }
 }
@@ -118,8 +129,30 @@ export class LocalDbAdapter implements TimeCraftRepository {
     await db.planBlocks.put(block);
   }
 
+  async savePlanBlocks(blocks: PlanBlock[]): Promise<void> {
+    if (blocks.length === 0) return;
+    await db.planBlocks.bulkPut(blocks);
+  }
+
   async deletePlanBlock(id: string): Promise<void> {
     await db.planBlocks.delete(id);
+  }
+
+  async listWeeklyQuotas(childId: string): Promise<WeeklyQuota[]> {
+    return db.weeklyQuotas.where('childId').equals(childId).toArray();
+  }
+
+  async saveWeeklyQuota(quota: WeeklyQuota): Promise<void> {
+    await db.weeklyQuotas.put(quota);
+  }
+
+  async saveWeeklyQuotas(quotas: WeeklyQuota[]): Promise<void> {
+    if (quotas.length === 0) return;
+    await db.weeklyQuotas.bulkPut(quotas);
+  }
+
+  async deleteWeeklyQuota(id: string): Promise<void> {
+    await db.weeklyQuotas.delete(id);
   }
 
   async listBehaviorLogsByDateRange(
@@ -163,6 +196,7 @@ export class LocalDbAdapter implements TimeCraftRepository {
       planBlocks,
       behaviorLogs,
       pointLedger,
+      weeklyQuotas,
     ] = await Promise.all([
       db.profiles.toArray(),
       db.categories.toArray(),
@@ -170,10 +204,11 @@ export class LocalDbAdapter implements TimeCraftRepository {
       db.planBlocks.toArray(),
       db.behaviorLogs.toArray(),
       db.pointLedger.toArray(),
+      db.weeklyQuotas.toArray(),
     ]);
 
     return {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       profiles,
       categories,
@@ -181,11 +216,12 @@ export class LocalDbAdapter implements TimeCraftRepository {
       planBlocks,
       behaviorLogs,
       pointLedger,
+      weeklyQuotas,
     };
   }
 
   async importBackup(snapshot: BackupSnapshot): Promise<void> {
-    if (snapshot.version !== 1) {
+    if (snapshot.version !== 1 && snapshot.version !== 2) {
       throw new Error(`不支持的备份文件版本：${String(snapshot.version)}`);
     }
 
@@ -198,6 +234,7 @@ export class LocalDbAdapter implements TimeCraftRepository {
         db.planBlocks,
         db.behaviorLogs,
         db.pointLedger,
+        db.weeklyQuotas,
       ],
       async () => {
         await Promise.all([
@@ -207,6 +244,7 @@ export class LocalDbAdapter implements TimeCraftRepository {
           db.planBlocks.clear(),
           db.behaviorLogs.clear(),
           db.pointLedger.clear(),
+          db.weeklyQuotas.clear(),
         ]);
 
         await Promise.all([
@@ -216,6 +254,7 @@ export class LocalDbAdapter implements TimeCraftRepository {
           db.planBlocks.bulkPut(snapshot.planBlocks),
           db.behaviorLogs.bulkPut(snapshot.behaviorLogs),
           db.pointLedger.bulkPut(snapshot.pointLedger),
+          db.weeklyQuotas.bulkPut(snapshot.weeklyQuotas ?? []),
         ]);
       },
     );

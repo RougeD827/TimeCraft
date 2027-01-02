@@ -6,6 +6,7 @@ import type {
   FixedSchedule,
   PlanBlock,
   PointLedgerEntry,
+  WeeklyQuota,
 } from '../domain/types';
 
 /**
@@ -38,7 +39,14 @@ export interface TimeCraftRepository {
     endDate: string,
   ): Promise<PlanBlock[]>;
   savePlanBlock(block: PlanBlock): Promise<void>;
+  savePlanBlocks(blocks: PlanBlock[]): Promise<void>;
   deletePlanBlock(id: string): Promise<void>;
+
+  // 4.5 周总量配额
+  listWeeklyQuotas(childId: string): Promise<WeeklyQuota[]>;
+  saveWeeklyQuota(quota: WeeklyQuota): Promise<void>;
+  saveWeeklyQuotas(quotas: WeeklyQuota[]): Promise<void>;
+  deleteWeeklyQuota(id: string): Promise<void>;
 
   // 5. 实际行为记录流水
   listBehaviorLogsByDateRange(

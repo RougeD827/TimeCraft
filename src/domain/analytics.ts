@@ -3,6 +3,7 @@ import type {
   BehaviorLog,
   CategoryGroup,
   PlanBlock,
+  WeeklyQuota,
 } from './types';
 
 /** 单个分类的规划与实际对照项 */
@@ -60,13 +61,47 @@ function percentOf(part: number, total: number): number {
 }
 
 /**
+ * 合并周期内的每日计划块与周总量配额（防重复计算黄金口径）：
+ * - 对同一分类：若设定了有效周配额（targetMinutes > 0），以周配额作为本周期有效计划总量；
+ * - 若未设定周配额，则按该分类下所有每日计划块时长求和。
+ */
+export function mergePlannedMinutesByCategory(
+  planBlocks: PlanBlock[],
+  weeklyQuotas: WeeklyQuota[] = [],
+): Map<string, number> {
+  const dailySumByCategory = new Map<string, number>();
+  for (const block of planBlocks) {
+    if (block.plannedMinutes <= 0) continue;
+    dailySumByCategory.set(
+      block.categoryId,
+      (dailySumByCategory.get(block.categoryId) ?? 0) + block.plannedMinutes,
+    );
+  }
+
+  const quotaByCategory = new Map<string, number>();
+  for (const quota of weeklyQuotas) {
+    if (quota.targetMinutes > 0) {
+      quotaByCategory.set(quota.categoryId, quota.targetMinutes);
+    }
+  }
+
+  const merged = new Map<string, number>(dailySumByCategory);
+  for (const [categoryId, targetMinutes] of quotaByCategory) {
+    merged.set(categoryId, targetMinutes);
+  }
+  return merged;
+}
+
+/**
  * 汇总指定周期内的规划与实际行为对照报告
  * 注意：仅统计已结束的 behaviorLogs（endTime !== null 且 durationMinutes > 0）
+ * 当传入 weeklyQuotas（周视图/周复盘）时，自动按防重复口径合并周配额与每日计划块。
  */
 export function calculatePeriodSummary(
   categories: ActivityCategory[],
   planBlocks: PlanBlock[],
   behaviorLogs: BehaviorLog[],
+  weeklyQuotas: WeeklyQuota[] = [],
 ): PeriodSummary {
   // 第一步：分类索引（含已归档分类，保证历史记录可正常统计）
   const categoryMap = new Map<string, ActivityCategory>();
@@ -74,14 +109,8 @@ export function calculatePeriodSummary(
     categoryMap.set(category.id, category);
   }
 
-  // 第二步：汇总规划分钟数（按 categoryId）
-  const plannedByCategory = new Map<string, number>();
-  for (const block of planBlocks) {
-    plannedByCategory.set(
-      block.categoryId,
-      (plannedByCategory.get(block.categoryId) ?? 0) + block.plannedMinutes,
-    );
-  }
+  // 第二步：汇总规划分钟数（按 categoryId，周配额与日计划防重复合并）
+  const plannedByCategory = mergePlannedMinutesByCategory(planBlocks, weeklyQuotas);
 
   // 第三步：汇总实际分钟数（仅已结束且时长大于 0 的记录）
   const actualByCategory = new Map<string, number>();

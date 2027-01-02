@@ -129,8 +129,14 @@ export function App() {
                 categories={data.categories}
                 fixedSchedules={data.fixedSchedules}
                 planBlocks={data.planBlocks}
+                weeklyQuotas={data.weeklyQuotas}
+                behaviorLogs={data.behaviorLogs}
                 onSavePlanBlock={data.savePlanBlock}
+                onSavePlanBlocks={data.savePlanBlocks}
                 onDeletePlanBlock={data.deletePlanBlock}
+                onSaveWeeklyQuota={data.saveWeeklyQuota}
+                onSaveWeeklyQuotas={data.saveWeeklyQuotas}
+                onDeleteWeeklyQuota={data.deleteWeeklyQuota}
                 onShowToast={data.showToast}
               />
             ) : activeTab === 'today' ? (
@@ -140,6 +146,7 @@ export function App() {
                 allCategories={data.allCategories}
                 fixedSchedules={data.fixedSchedules}
                 planBlocks={data.planBlocks}
+                weeklyQuotas={data.weeklyQuotas}
                 behaviorLogs={data.behaviorLogs}
                 activeLog={data.activeLog}
                 onTriggerNfcTap={data.triggerNfcTap}
@@ -152,6 +159,7 @@ export function App() {
                 profile={data.profile}
                 allCategories={data.allCategories}
                 planBlocks={data.planBlocks}
+                weeklyQuotas={data.weeklyQuotas}
                 behaviorLogs={data.behaviorLogs}
                 pointLedger={data.pointLedger}
                 onAddPointEntry={data.addPointEntry}

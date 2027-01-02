@@ -6,6 +6,7 @@ import type {
   ChildProfile,
   PlanBlock,
   PointLedgerEntry,
+  WeeklyQuota,
 } from '../../domain/types';
 import { calculatePeriodSummary } from '../../domain/analytics';
 import { hasSettledPeriod, suggestPeriodPoints } from '../../domain/points';
@@ -23,6 +24,7 @@ export interface SummaryPageProps {
   profile: ChildProfile;
   allCategories: ActivityCategory[];
   planBlocks: PlanBlock[];
+  weeklyQuotas: WeeklyQuota[];
   behaviorLogs: BehaviorLog[];
   pointLedger: PointLedgerEntry[];
   onAddPointEntry: (entry: PointLedgerEntry) => Promise<void>;
@@ -41,6 +43,7 @@ export function SummaryPage(props: SummaryPageProps) {
     profile,
     allCategories,
     planBlocks,
+    weeklyQuotas,
     behaviorLogs,
     pointLedger,
     onAddPointEntry,
@@ -52,13 +55,14 @@ export function SummaryPage(props: SummaryPageProps) {
   // ===== 周期切换 =====
   const [scope, setScope] = useState<PeriodScope>('today');
 
-  const { scopedPlans, scopedLogs, periodKey, scopeLabel } = useMemo(() => {
+  const { scopedPlans, scopedQuotas, scopedLogs, periodKey, scopeLabel } = useMemo(() => {
     const weekDates = getWeekDates(today);
     const monday = weekDates[0] ?? today;
     if (scope === 'today') {
       const dates = new Set([today]);
       return {
         scopedPlans: planBlocks.filter((block) => dates.has(block.date)),
+        scopedQuotas: [] as WeeklyQuota[],
         scopedLogs: behaviorLogs.filter((log) => dates.has(log.date)),
         periodKey: today,
         scopeLabel: `今日（${today}）`,
@@ -71,6 +75,9 @@ export function SummaryPage(props: SummaryPageProps) {
     const scopedMonday = addDays(monday, offset);
     return {
       scopedPlans: planBlocks.filter((block) => dates.has(block.date)),
+      scopedQuotas: weeklyQuotas.filter(
+        (quota) => quota.weekStartDate === scopedMonday && quota.targetMinutes > 0,
+      ),
       scopedLogs: behaviorLogs.filter((log) => dates.has(log.date)),
       periodKey: `week-${scopedMonday}`,
       scopeLabel:
@@ -78,12 +85,17 @@ export function SummaryPage(props: SummaryPageProps) {
           ? `本周（${scopedMonday} 起）`
           : `上周（${scopedMonday} 起）`,
     };
-  }, [scope, today, planBlocks, behaviorLogs]);
+  }, [scope, today, planBlocks, weeklyQuotas, behaviorLogs]);
+
+  const quotaCategoryIds = useMemo(
+    () => new Set(scopedQuotas.map((q) => q.categoryId)),
+    [scopedQuotas],
+  );
 
   // ===== 达成率总览 =====
   const summary = useMemo(
-    () => calculatePeriodSummary(allCategories, scopedPlans, scopedLogs),
-    [allCategories, scopedPlans, scopedLogs],
+    () => calculatePeriodSummary(allCategories, scopedPlans, scopedLogs, scopedQuotas),
+    [allCategories, scopedPlans, scopedLogs, scopedQuotas],
   );
 
   const rate = summary.complianceRate;
@@ -328,6 +340,11 @@ export function SummaryPage(props: SummaryPageProps) {
                     <span className="truncate text-sm font-medium text-slate-800">
                       {item.categoryName}
                     </span>
+                    {quotaCategoryIds.has(item.categoryId) && (
+                      <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-600">
+                        周配额
+                      </span>
+                    )}
                   </div>
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${deviationClass}`}

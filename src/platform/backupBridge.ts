@@ -23,12 +23,11 @@ export function downloadBackupJson(snapshot: BackupSnapshot): void {
 export async function parseBackupFile(file: File): Promise<BackupSnapshot> {
   const text = await file.text();
   const parsed: unknown = JSON.parse(text);
-  if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !('version' in parsed) ||
-    (parsed as { version: unknown }).version !== 1
-  ) {
+  const version =
+    typeof parsed === 'object' && parsed !== null && 'version' in parsed
+      ? (parsed as { version: unknown }).version
+      : undefined;
+  if (version !== 1 && version !== 2) {
     throw new Error('备份文件格式无效或版本不兼容');
   }
   return parsed as BackupSnapshot;

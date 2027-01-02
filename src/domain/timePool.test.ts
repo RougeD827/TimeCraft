@@ -2,6 +2,7 @@
 import type { FixedSchedule, TimeInterval, Weekday } from './types';
 import {
   calculateDailyTimePool,
+  calculateWeeklyTimePool,
   formatMinuteOfDay,
   mergeTimeIntervals,
 } from './timePool';
@@ -174,5 +175,25 @@ describe('formatMinuteOfDay 分钟格式化', () => {
     expect(formatMinuteOfDay(60)).toBe('01:00');
     expect(formatMinuteOfDay(720)).toBe('12:00');
     expect(formatMinuteOfDay(1325)).toBe('22:05');
+  });
+});
+
+describe('calculateWeeklyTimePool 整周可控时间池汇总', () => {
+  it('正确汇总周一至周日总硬性时长与总可控时长（总和恒等于 7 * 1440）', () => {
+    const schedules: FixedSchedule[] = [
+      // 每天睡眠 10 小时 = 600 分钟
+      makeSchedule({ id: 'sleep_am', weekdays: [1, 2, 3, 4, 5, 6, 7], startMinute: 0, endMinute: 420 }),
+      makeSchedule({ id: 'sleep_pm', weekdays: [1, 2, 3, 4, 5, 6, 7], startMinute: 1260, endMinute: 1440 }),
+      // 工作日上学 8 小时 = 480 分钟
+      makeSchedule({ id: 'school', weekdays: [1, 2, 3, 4, 5], startMinute: 480, endMinute: 960 }),
+    ];
+    const weekly = calculateWeeklyTimePool(schedules);
+    // 固定时长：7 * 600 + 5 * 480 = 4200 + 2400 = 6600
+    expect(weekly.totalFixedMinutes).toBe(6600);
+    // 可控时长：7 * 1440 - 6600 = 10080 - 6600 = 3480
+    expect(weekly.totalControllableMinutes).toBe(3480);
+    expect(weekly.totalFixedMinutes + weekly.totalControllableMinutes).toBe(7 * 1440);
+    expect(weekly.byWeekday[1].totalControllableMinutes).toBe(360);
+    expect(weekly.byWeekday[6].totalControllableMinutes).toBe(840);
   });
 });

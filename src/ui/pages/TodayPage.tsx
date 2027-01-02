@@ -57,6 +57,7 @@ interface LogFormState {
   mode: 'backfill' | 'edit';
   /** 修正模式下被修正记录的原对象 */
   editing: BehaviorLog | null;
+  date: string;
   categoryId: string;
   startTime: string;
   endTime: string;
@@ -224,12 +225,16 @@ export function TodayPage(props: TodayPageProps) {
       return;
     }
     const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const defaultEndMin = Math.max(1, Math.min(1439, nowMinutes));
+    const defaultStartMin = Math.max(0, defaultEndMin - 60);
     setForm({
       mode: 'backfill',
       editing: null,
+      date: today,
       categoryId: firstCategory.id,
-      startTime: isoToTimeInput(new Date(now.getTime() - 3600000).toISOString()),
-      endTime: isoToTimeInput(now.toISOString()),
+      startTime: formatMinuteOfDay(defaultStartMin),
+      endTime: formatMinuteOfDay(defaultEndMin),
       deviceTag: '',
       note: '',
     });
@@ -244,6 +249,7 @@ export function TodayPage(props: TodayPageProps) {
     setForm({
       mode: 'edit',
       editing: log,
+      date: log.date,
       categoryId: log.categoryId,
       startTime: isoToTimeInput(log.startTime),
       endTime:
@@ -266,7 +272,7 @@ export function TodayPage(props: TodayPageProps) {
       onShowToast('结束时间必须晚于开始时间');
       return;
     }
-    const targetDate = form.mode === 'edit' && form.editing ? form.editing.date : today;
+    const targetDate = form.date || today;
     const start = toLocalDateFromTime(targetDate, form.startTime);
     const end = toLocalDateFromTime(targetDate, form.endTime);
     const startIso = start.toISOString();
@@ -281,7 +287,7 @@ export function TodayPage(props: TodayPageProps) {
         await onSaveBehaviorLog({
           id: generateId('log'),
           childId: profile.id,
-          date: today,
+          date: targetDate,
           categoryId: form.categoryId,
           startTime: startIso,
           endTime: endIso,
@@ -291,10 +297,13 @@ export function TodayPage(props: TodayPageProps) {
           isEdited: true,
           ...(note !== undefined ? { note } : {}),
         });
-        onShowToast('已补录一条记录');
+        onShowToast(
+          targetDate === today ? '已补录一条今日记录' : `已补录 ${targetDate} 的记录`,
+        );
       } else {
         await onSaveBehaviorLog({
           ...form.editing,
+          date: targetDate,
           categoryId: form.categoryId,
           startTime: startIso,
           endTime: endIso,
@@ -735,101 +744,133 @@ export function TodayPage(props: TodayPageProps) {
         </div>
       </section>
 
-      {/* ===== 模块 4：补录 / 修正表单 ===== */}
+      {/* ===== 模块 4：补录 / 修正底部抽屉弹窗（点击即在眼前弹出，不会滚出视野） ===== */}
       {form && (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-800">
-              {form.mode === 'backfill' ? '补录今日记录' : '修正记录时间'}
-            </h2>
-            <button
-              type="button"
-              aria-label="关闭"
-              onClick={() => setForm(null)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500"
-            >
-              <span className="text-lg leading-none">×</span>
-            </button>
-          </div>
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <span className="text-xs text-slate-500">活动分类</span>
-              <div className="flex flex-wrap gap-1.5">
-                {activeCategories.map((cat) => {
-                  const selected = form.categoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setForm({ ...form, categoryId: cat.id })}
-                      className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${
-                        selected
-                          ? 'border-blue-400 bg-blue-50 text-blue-700'
-                          : 'border-slate-200 bg-white text-slate-600'
-                      }`}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: cat.color }}
-                      />
-                      {cat.name}
-                    </button>
-                  );
-                })}
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 sm:items-center sm:p-4"
+          onClick={() => setForm(null)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-4 pb-6 shadow-xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-800">
+                {form.mode === 'backfill' ? '补录行为记录' : '修正记录时间'}
+              </h2>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={() => setForm(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500"
+              >
+                <span className="text-lg leading-none">×</span>
+              </button>
+            </div>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="text-xs text-slate-500">活动分类</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeCategories.map((cat) => {
+                    const selected = form.categoryId === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setForm({ ...form, categoryId: cat.id })}
+                        className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${
+                          selected
+                            ? 'border-blue-400 bg-blue-50 text-blue-700'
+                            : 'border-slate-200 bg-white text-slate-600'
+                        }`}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: cat.color }}
+                        />
+                        {cat.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {form.mode === 'backfill' && (
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-500">记录日期</span>
+                  <input
+                    type="date"
+                    value={form.date}
+                    max={today}
+                    onChange={(e) => setForm({ ...form, date: e.target.value || today })}
+                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
+                  />
+                </label>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-500">开始时间</span>
+                  <input
+                    type="time"
+                    value={form.startTime}
+                    onChange={(e) => setForm({ ...form, startTime: e.target.value })}
+                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-500">结束时间</span>
+                  <input
+                    type="time"
+                    value={form.endTime}
+                    onChange={(e) => setForm({ ...form, endTime: e.target.value })}
+                    className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
+                  />
+                </label>
+              </div>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-slate-500">设备标签（可选）</span>
+                <input
+                  value={form.deviceTag}
+                  onChange={(e) => setForm({ ...form, deviceTag: e.target.value })}
+                  placeholder="如：iPad、电视、书桌"
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-slate-500">家长备注（可选）</span>
+                <input
+                  value={form.note}
+                  onChange={(e) => setForm({ ...form, note: e.target.value })}
+                  placeholder="如：忘刷结束，手动改回 20:15"
+                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
+                />
+              </label>
+
+              <div className="mt-1 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm(null)}
+                  className="min-h-10 flex-1 rounded-xl bg-slate-100 px-4 py-2 text-sm font-medium text-slate-600"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveForm}
+                  disabled={saving}
+                  className="min-h-10 flex-[2] rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {saving ? '保存中…' : form.mode === 'backfill' ? '保存补录' : '保存修正'}
+                </button>
               </div>
             </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-xs text-slate-500">开始时间</span>
-                <input
-                  type="time"
-                  value={form.startTime}
-                  onChange={(e) => setForm({ ...form, startTime: e.target.value })}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs text-slate-500">结束时间</span>
-                <input
-                  type="time"
-                  value={form.endTime}
-                  onChange={(e) => setForm({ ...form, endTime: e.target.value })}
-                  className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
-                />
-              </label>
-            </div>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-slate-500">设备标签（可选）</span>
-              <input
-                value={form.deviceTag}
-                onChange={(e) => setForm({ ...form, deviceTag: e.target.value })}
-                placeholder="如：iPad、电视、书桌"
-                className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
-              />
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-xs text-slate-500">家长备注（可选）</span>
-              <input
-                value={form.note}
-                onChange={(e) => setForm({ ...form, note: e.target.value })}
-                placeholder="如：忘刷结束，手动改回 20:15"
-                className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-blue-400"
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={handleSaveForm}
-              disabled={saving}
-              className="min-h-10 rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-            >
-              {saving ? '保存中…' : form.mode === 'backfill' ? '保存补录' : '保存修正'}
-            </button>
-          </div>
-        </section>
+          </section>
+        </div>
       )}
     </div>
   );
